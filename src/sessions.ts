@@ -1,6 +1,7 @@
 import { db, getSettings, softDelete } from './db'
 import {
   blockFilled,
+  bwPctOf,
   kindOf,
   exKey,
   hasValue,
@@ -12,6 +13,7 @@ import {
   sidesOf,
   uid,
   type Block,
+  type ChangeMetric,
   type Exercise,
   type FieldKey,
   type Session,
@@ -138,6 +140,101 @@ export function personalRecords(session: Session, exercises: Map<string, Exercis
       out.set(key, { sig: fields.map((f) => num(v[f])).join('|'), tie: others.some((o) => sameVals(o.v, v, fields)) })
     })
   return out
+}
+
+// ---------- Comparison with the last training ----------
+
+/** body weight assumed if none is known, so that added weight still counts sensibly */
+const FALLBACK_BW = 75
+
+interface Row {
+  weight: number
+  /** reps of a plain reps set (0 for holds), for the 1RM */
+  reps: number
+  /** reps, else seconds */
+  count: number
+  /** reps, seconds, or reps × seconds if both are recorded (e.g. Front Lever) */
+  amount: number
+  bw?: number | null
+}
+
+/** filled rows of an exercise/level in a session, per side, in order */
+function rowsBySide(session: Session, ex: Exercise, levelId?: string | null): Map<Side, Row[]> {
+  const out = new Map<Side, Row[]>()
+  const key = exKey(ex.id, levelId)
+  for (const b of session.blocks) {
+    if (exKey(b.exerciseId, b.levelId) !== key) continue
+    for (const set of b.sets)
+      for (const side of sidesOf(ex)) {
+        const v = set.sides[side]
+        if (!v) continue
+        const reps = ex.fields.reps ? num(v.reps) : 0
+        const time = ex.fields.time ? num(v.time) : 0
+        const amount = reps > 0 && time > 0 ? reps * time : reps || time
+        if (amount <= 0) continue
+        const row = { weight: ex.fields.weight ? num(v.weight) : 0, reps: time > 0 ? 0 : reps, count: reps || time, amount, bw: set.bodyweight }
+        out.set(side, [...(out.get(side) ?? []), row])
+      }
+  }
+  return out
+}
+
+/** Latest earlier training in which this exercise (and level) has filled sets. */
+export function previousSession(sessions: Session[], ex: Exercise, levelId: string | null | undefined, before: number, excludeId?: string): Session | undefined {
+  let best: Session | undefined
+  for (const s of sessions)
+    if (!s.deletedAt && s.id !== excludeId && s.startedAt < before && (!best || s.startedAt > best.startedAt) && rowsBySide(s, ex, levelId).size) best = s
+  return best
+}
+
+/**
+ * Change of the exercise against the last training in %, null if there is nothing to compare.
+ * - volume: load × reps (or seconds)
+ * - e1rm: best set as estimated 1RM (holds: best load × seconds)
+ * - reps: total reps (holds: seconds), the weight doesn't matter
+ * While the training runs, only as many sets as entered so far are compared (set 1–2 with set 1–2); extra sets
+ * count on top. Once it has ended, all sets count. Both sides use the same body weight, so a change on the
+ * scale alone is no progress.
+ */
+export function changeVsLast(
+  session: Session,
+  prev: Session | undefined,
+  ex: Exercise,
+  levelId: string | null | undefined,
+  bodyweight?: number | null,
+  metric: ChangeMetric = 'volume',
+): number | null {
+  if (!prev) return null
+  const cur = rowsBySide(session, ex, levelId)
+  const old = rowsBySide(prev, ex, levelId)
+  const nowRows: Row[] = []
+  const oldRows: Row[] = []
+  for (const side of sidesOf(ex)) {
+    const c = cur.get(side) ?? []
+    const o = old.get(side) ?? []
+    nowRows.push(...c)
+    oldRows.push(...(session.endedAt ? o : o.slice(0, c.length)))
+  }
+  if (!nowRows.length || !oldRows.length) return null
+  const bw = nowRows.find((r) => r.bw)?.bw ?? bodyweight ?? oldRows.find((r) => r.bw)?.bw ?? FALLBACK_BW
+  const base = (bw * bwPctOf(ex)) / 100
+  // weight exercises without any weight entered: compare the plain reps / seconds
+  const unloaded = base === 0 && [...nowRows, ...oldRows].every((r) => r.weight === 0)
+  // weight not typed in yet: wait instead of showing a drop
+  if (metric !== 'reps' && !session.endedAt && base === 0 && !unloaded && nowRows.some((r) => r.weight === 0) && oldRows.every((r) => r.weight > 0))
+    return null
+  const load = (r: Row) => (unloaded ? 1 : base + r.weight)
+  const sum = (rows: Row[], f: (r: Row) => number) => rows.reduce((s, r) => s + f(r), 0)
+  // Epley only makes sense when both trainings have plain reps and a load
+  const epley = !unloaded && [...nowRows, ...oldRows].every((r) => r.reps > 0)
+  const value = (rows: Row[]) =>
+    metric === 'reps'
+      ? sum(rows, (r) => r.count)
+      : metric === 'e1rm'
+        ? Math.max(...rows.map((r) => load(r) * (epley ? 1 + (r.reps - 1) / 30 : r.amount)))
+        : sum(rows, (r) => load(r) * r.amount)
+  const before = value(oldRows)
+  return before > 0 ? ((value(nowRows) - before) / before) * 100 : null
 }
 
 // ---------- Mutations ----------

@@ -43,9 +43,11 @@ export function metricsFor(ex: Exercise, levelId: string | null | undefined): Me
   // volume = load × reps (or × seconds for holds); load = body weight × share + added weight
   const vol: MetricId | null = f.reps ? 'volume' : f.time ? 'timeVolume' : null
   const ids: MetricId[] = []
-  if (ex.levels.length && levelId === null) ids.push('bestIntensity', 'totalIntensity')
-  else {
-    if (f.weight && f.reps) ids.push('maxWeight', 'e1rm', 'repsAtWeight', 'maxReps')
+  if (ex.levels.length && levelId === null) {
+    ids.push('bestIntensity', 'totalIntensity')
+    if (f.reps) ids.push('totalReps')
+  } else {
+    if (f.weight && f.reps) ids.push('maxWeight', 'e1rm', 'repsAtWeight', 'maxReps', 'totalReps')
     else if (f.weight) ids.push('maxWeight')
     if (f.reps && !f.weight) ids.push('maxReps', 'totalReps', 'avgReps')
     if (f.time) ids.push('maxTime', 'totalTime')

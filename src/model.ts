@@ -105,9 +105,15 @@ export interface Template extends Meta {
   items: TemplateItem[]
 }
 
+/** what the arrow next to the exercise name compares with the last training */
+export type ChangeMetric = 'volume' | 'e1rm' | 'reps'
+export const CHANGE_METRICS: (ChangeMetric | 'off')[] = ['volume', 'e1rm', 'reps', 'off']
+
 export interface Settings {
   id: 'settings'
   suggestionSource: 'last' | 'targets'
+  /** arrow next to the exercise name, default 'volume' */
+  changeMetric?: ChangeMetric | 'off'
   bodyweight?: number | null
   seeded?: boolean
   seedVersion?: number

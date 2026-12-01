@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { fmtDateShort, fmtMonth, fmtNum } from '../format'
 import { t } from '../i18n'
 import { bucketPoints, effectiveBucket, regression, REGRESSION_MIN, trendPct, type Bucket, type Point, type Series } from '../stats'
+import { Trend } from './Trend'
 
 const COLORS: Record<string, string> = { B: 'var(--accent)', L: 'var(--accent)', R: 'var(--accent-2)' }
 
@@ -141,13 +142,6 @@ export function LineChart({
     const prev = trends[i - 1]
     if (Math.abs(trends[i].x - prev.x) < 60 && trends[i].top - prev.top < BOX_H + 2) trends[i].top = prev.top + BOX_H + 2
   }
-  const trendText = (r: number) => (
-    <>
-      {r > 0 ? '▲' : r < 0 ? '▼' : '▶'} {r > 0 ? '+' : ''}
-      {fmtNum(r, 0)} %
-    </>
-  )
-  const trendCls = (r: number) => `trend ${r > 0 ? 'up' : r < 0 ? 'down' : ''}`
   // "one line" = one visible line (a compared exercise without data in range doesn't count)
   const single = series.filter((s) => s.points.length).length === 1 ? trends[0] : undefined
 
@@ -177,9 +171,7 @@ export function LineChart({
         )}
         </div>
         {single && (
-          <span className={`${trendCls(single.r)} corner`} title={t('stats.trendHint')}>
-            {trendText(single.r)}
-          </span>
+          <Trend pct={single.r} className="corner" title={t('stats.trendHint')} />
         )}
       </div>
       <div className="chart-plot">
@@ -253,18 +245,17 @@ export function LineChart({
       </svg>
       {!single &&
         trends.map(({ s, r, x, top }) => (
-          <span
+          <Trend
             key={'trend' + (s.key ?? s.side)}
-            className={`${trendCls(r)} at-point`}
+            pct={r}
+            className="at-point"
             title={t('stats.trendHint')}
             style={{
               left: `${(x / W) * 100}%`,
               top: `${(top / H) * 100}%`,
               ['--line-color' as string]: colorOf(s),
             }}
-          >
-            {trendText(r)}
-          </span>
+          />
         ))}
       {hovP && hovS && (
         <div

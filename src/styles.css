@@ -1596,3 +1596,24 @@ input.num:focus {
 .formula div + div {
   margin-top: 4px;
 }
+
+/* next to the exercise name in a training */
+.trend.beside-name {
+  margin-left: 8px;
+  font-size: 12px;
+  vertical-align: middle;
+}
+
+/* headings in the settings */
+.settings-group {
+  margin: 14px 0 -4px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+  font-size: 18px;
+  font-weight: 700;
+}
+.settings-group:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}

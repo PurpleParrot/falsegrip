@@ -24,12 +24,13 @@ import { NumInput } from '../components/NumInput'
 import { PrBadge } from '../components/PrBadge'
 import { Menu, Sheet } from '../components/Sheet'
 import { StatsView } from '../components/StatsView'
+import { Trend } from '../components/Trend'
 import { SwipeRow } from '../components/SwipeRow'
 import { db } from '../db'
 import { exerciseName, fieldLabel, fmtClock, fmtDate, fmtNum, fmtTime, toLocalInput } from '../format'
 import { useExercises, useSessions, useSettings } from '../hooks'
 import { t } from '../i18n'
-import { blockFilled, exKey, fieldsOf, groupSupersets, hasValue, kindOf, setFilled, sidesOf, type Block, type Exercise, type Session, type Side, type Template, type Vals } from '../model'
+import { blockFilled, exKey, fieldsOf, groupSupersets, hasValue, kindOf, setFilled, sidesOf, type Block, type ChangeMetric, type Exercise, type Session, type Side, type Template, type Vals } from '../model'
 import { goBack, navigate } from '../router'
 import {
   addBlock,
@@ -37,7 +38,9 @@ import {
   applyVals,
   buildHistory,
   buildLastValues,
+  changeVsLast,
   personalRecords,
+  previousSession,
   deleteSession,
   deleteSet,
   finishSession,
@@ -90,6 +93,19 @@ export function ActiveSession({ id }: { id: string }) {
     [sessions, exMap, session?.startedAt, session?.id],
   )
   const prs = useMemo(() => (session ? personalRecords(session, exMap, history) : new Map<string, PrMark>()), [session, exMap, history])
+  // last training per exercise/level, for the arrow next to the exercise name
+  const blockKeys = session?.blocks.map((b) => exKey(b.exerciseId, b.levelId)).join() ?? ''
+  const previous = useMemo(() => {
+    const out = new Map<string, Session | undefined>()
+    if (session && sessions)
+      for (const b of session.blocks) {
+        const ex = exMap.get(b.exerciseId)
+        const key = exKey(b.exerciseId, b.levelId)
+        if (ex && kindOf(ex) === 'sets' && !out.has(key)) out.set(key, previousSession(sessions, ex, b.levelId, session.startedAt, session.id))
+      }
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessions, exMap, blockKeys, session?.startedAt, session?.id])
   // row -> values already celebrated (or shown when the screen opened): confetti only for a new, better value
   const seenPrs = useRef<Map<string, string> | null>(null)
   if (seenPrs.current === null && session && sessions && exLoaded) seenPrs.current = new Map([...prs].map(([k, m]) => [k, m.sig]))
@@ -225,6 +241,9 @@ export function ActiveSession({ id }: { id: string }) {
               onUnlink={() => unlinkBlock(session.id, b.id)}
               ex={exMap.get(b.exerciseId)}
               last={last}
+              prev={previous.get(exKey(b.exerciseId, b.levelId))}
+              bodyweight={settings.bodyweight}
+              changeMetric={settings.changeMetric ?? 'volume'}
               prs={prs}
               seenPrs={seenPrs.current}
               source={settings.suggestionSource}
@@ -398,6 +417,9 @@ function ExerciseCard({
   block,
   ex,
   last,
+  prev,
+  bodyweight,
+  changeMetric,
   prs,
   seenPrs,
   source,
@@ -419,6 +441,9 @@ function ExerciseCard({
   onUnlink: () => void
   ex: Exercise | undefined
   last: LastValues
+  prev: Session | undefined
+  bodyweight?: number | null
+  changeMetric: ChangeMetric | 'off'
   prs: Map<string, PrMark>
   seenPrs: Map<string, string> | null
   source: 'last' | 'targets'
@@ -431,12 +456,23 @@ function ExerciseCard({
   const [menu, setMenu] = useState(false)
   const fields = ex ? fieldsOf(ex) : []
   const sides: Side[] = ex ? sidesOf(ex) : ['B']
+  const change =
+    ex && kindOf(ex) === 'sets' && changeMetric !== 'off' ? changeVsLast(session, prev, ex, block.levelId, bodyweight, changeMetric) : null
   const cols = `44px repeat(${fields.length}, minmax(0, 1fr)) 40px`
 
   return (
     <section className="card ex-card">
       <div className="ex-head">
-        <h3>{exerciseName(ex, block.levelId)}</h3>
+        <h3>
+          {exerciseName(ex, block.levelId)}
+          {change !== null && changeMetric !== 'off' && (
+            <Trend
+              pct={change}
+              className="beside-name"
+              title={t('session.changeHint', { metric: t(`settings.change.${changeMetric}`), date: fmtDate(prev!.startedAt) })}
+            />
+          )}
+        </h3>
         <button className="icon-btn" onClick={() => setMenu(true)} aria-label="menu">
           <IconMore />
         </button>

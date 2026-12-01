@@ -12,6 +12,8 @@ Persönlicher Calisthenics- und Gym-Tracker als PWA, ersetzt RepCount. Grundlage
 - **Ablauf:** Code ändern, `npm test` laufen lassen, im Browser-Pane testen (`localhost:5173`, mobile Viewport). **Dann auf die Freigabe des Nutzers warten.** Erst danach committen und auf `main` pushen. GitHub Actions deployt dann auf Pages.
   - **Commit, Push und Deploy nur nach ausdrücklicher Freigabe** (Wunsch des Nutzers seit 22.11.2026). Nicht von selbst committen oder pushen.
   - Den Deploy mit `gh run watch <id>` abwarten.
+- **Version** (`package.json`, sichtbar unten in den Einstellungen): bei jedem Deploy mit `npm version <x.y.z> --no-git-tag-version` hochzählen. Große Umbrüche x.0.0 (z. B. Online-Sync = 2.0.0), neue Funktionen 1.x.0, Fehler/Texte/Optik 1.0.x.
+  - **Vor jedem Deploy die vorgeschlagene Versionsnummer nennen und vom Nutzer absegnen lassen**, am besten zusammen mit der Freigabe.
 - **Commits:**
   - Git-Identität ist die noreply-Adresse. Private Daten des Nutzers kommen nie in Commits oder externe Dienste.
   - **Im Projektordner liegen persönliche Backups des Nutzers** (Ordner `BACKUP…/`, Dateien `falsegrip-backup-*.json`). Das Repo ist öffentlich: Diese Dateien dürfen **niemals** committet, hochgeladen oder an externe Dienste geschickt werden. `.gitignore` sperrt sie aus. Vor jedem Commit `git status` prüfen und Dateien gezielt hinzufügen, nicht blind `git add -A`. Für Tests nie das echte Backup verwenden, sondern erfundene Daten.
@@ -51,7 +53,7 @@ Persönlicher Calisthenics- und Gym-Tracker als PWA, ersetzt RepCount. Grundlage
 | `src/db.ts` | DB, Starter-Bibliothek, `STRETCH_OPTIONS`, Migrationen, `exportBackup`/`parseBackup` (prüft die Struktur) |
 | `src/importBackup.ts` | `mergeBackup` (Abgleich nach Inhalt), `overwriteWithBackup` (legt vorher einen Snapshot an), `restoreSnapshot` |
 | `src/backup.ts` | `downloadBackup`, monatliche Erinnerung `shouldRemindBackup`, `shouldAskUsername` (alle ~60 Tage, solange kein Name gesetzt ist) |
-| `src/sessions.ts` | Trainingslogik, `startSession` (setzt `user`), `saveAsTemplate(overwrite?)`, `findTemplateByName`, Bestleistungen (`buildHistory`, `personalRecords`), `findRunningSession` |
+| `src/sessions.ts` | Trainingslogik, `startSession` (setzt `user`), `saveAsTemplate(overwrite?)`, `findTemplateByName`, Bestleistungen (`buildHistory`, `personalRecords`), Vergleich mit dem letzten Training (`changeVsLast`), `findRunningSession` |
 | `src/stats.ts` | Metriken, `buildSeries`, `sessionTotals` (Nebenmuskelgruppen zählen halb), `buildCsv` (erste Spalte `user`), `fileUser` |
 | `src/timer.ts` | Globaler Timer; Klaviersynthese per Web Audio (`pianoNote`), siehe unten |
 | `src/components/LineChart.tsx` | SVG-Chart: Tippen zeigt den Wert oben, Maus-Hover zeigt einen Tooltip neben dem Punkt |
@@ -70,6 +72,10 @@ Persönlicher Calisthenics- und Gym-Tracker als PWA, ersetzt RepCount. Grundlage
   - Im selben Training behält nur der beste Satz den Pokal: Ein späterer, besserer Satz nimmt ihn dem früheren weg. Bei exakt gleichen Werten bekommt ihn der erste Satz. Die Reihenfolge des Eintragens spielt keine Rolle. L/R werden getrennt verglichen.
   - Nur Gewicht ohne Reps/Zeit zählt nicht. Ohne frühere Daten zur Übung/Stufe gibt es keinen Pokal.
   - Konfetti und das Aufspringen des Pokals (`src/components/PrBadge.tsx`) gibt es nur für einen neuen, besseren Wert. Die Map `seenPrs` in `ActiveSession` merkt sich pro Zeile, welcher Wert schon gefeiert wurde (oder beim Öffnen schon da war). Neu-Tippen derselben Zahl oder ein Gleichstand (`tie`) feiert nicht. Das Konfetti liegt in einem Portal mit `position: fixed`, damit die Swipe-Zeile nichts abschneidet. Bei `prefers-reduced-motion` gibt es kein Konfetti.
+- **Progress-Pfeil** neben dem Übungsnamen (`previousSession`, `changeVsLast` in `src/sessions.ts`, Anzeige `src/components/Trend.tsx`, auch im Chart genutzt): Veränderung gegenüber dem letzten Training mit dieser Übung/Stufe in %, grün/rot, bei 0 % grau.
+  - Einstellung „Progress-Pfeil“ (`settings.changeMetric`): Volume (Standard), 1RM (bester Satz), Reps (gesamt) oder Aus. Bei Halteübungen zählen Sekunden.
+  - Läuft das Training noch, werden nur so viele Sätze verglichen, wie schon eingetragen sind; zusätzliche Sätze zählen obendrauf. Nach dem Beenden zählen alle Sätze.
+  - Beide Trainings rechnen mit demselben Körpergewicht (ohne Angabe: 75 kg). Reps und Zeit zusammen (Front Lever): Reps × Sekunden. Hantelübungen warten, bis das Gewicht eingetragen ist.
 - **Fortsetzen:** Beim App-Start springt die App in ein laufendes Training der letzten 12 h.
 
 ### Übungen
@@ -82,6 +88,7 @@ Persönlicher Calisthenics- und Gym-Tracker als PWA, ersetzt RepCount. Grundlage
 
 ### Statistik
 - **Volumen** gibt es pro Übung. Die Formel ist (KG × bwPct + Zusatzgewicht) × Reps. Bei reinen Halteübungen wird mit Sekunden statt Reps gerechnet (kg·s).
+- **Gesamt-Reps pro Training** (`totalReps`) gibt es bei jeder Übung, die Reps erfasst, auch bei „Alle Stufen“.
 - **e1RM** (Epley) rechnet mit der Gesamtlast KG × bwPct + Zusatzgewicht, bei Gym-Übungen (bwPct 0) also nur mit dem Hantelgewicht. „Max. Gewicht“ bleibt das eingetragene Gewicht.
 - Ohne eingetragenes Körpergewicht zeigen Volumen und Gesamt einen Hinweis.
 - **Vergleich:** Mehrere Übungen in einem Chart, nur bei gleichen Dimensionen.
@@ -100,7 +107,7 @@ Persönlicher Calisthenics- und Gym-Tracker als PWA, ersetzt RepCount. Grundlage
   - Gilt immer für die letzten 365 Tage, unabhängig vom gewählten Zeitraum. Liegt das erste passende Training später, wird ab diesem Training gerechnet („seit 25. Sept.“), mindestens aber über 7 Tage.
   - In „Gesamt“ zählen alle Trainings mit Inhalt, in der Übungsansicht nur Trainings mit Sätzen dieser Übung bzw. Stufe. Leere Trainings zählen nicht.
   - Die Gesamtzahl steht bewusst nicht in der Zeile, weil es dafür schon den Kasten „Trainings“ gibt (Wunsch des Nutzers).
-- **Erklärseite** „Wie sich die Statistiken berechnen“ (Button ganz unten im Statistik-Tab, Route `#/stats/help`, `src/screens/StatsHelp.tsx`): kurz gehalten (Wunsch des Nutzers): Last, Volume, 1RM, die nicht selbsterklärenden Kennzahlen inkl. Stufen, Wochen-/Monatspunkte, Trend, Häufigkeit, Gesamt.
+- **Erklärseite** „Wie sich die Statistiken berechnen“ (Button ganz unten im Statistik-Tab, Route `#/stats/help`, `src/screens/StatsHelp.tsx`): kurz gehalten (Wunsch des Nutzers): Last, Volume, 1RM, die nicht selbsterklärenden Kennzahlen inkl. Stufen, Wochen-/Monatspunkte, Trend, Progress-Pfeil, Häufigkeit, Gesamt.
   - Die Texte liegen in `src/i18n.ts` (`help.<abschnitt>.t` / `.b`) mit Mini-Markup: Leerzeile = Absatz, „• “ = Listenpunkt, „» “ = Formelkasten.
   - **Wer eine Berechnung ändert, passt den Text dort mit an.**
 - **CSV-Export:** Spalte `user`, der Benutzername steht auch im Dateinamen.
@@ -114,6 +121,7 @@ Persönlicher Calisthenics- und Gym-Tracker als PWA, ersetzt RepCount. Grundlage
 - Der Nutzer hat den Klang lange abgestimmt. **Nicht ungefragt ändern.**
 
 ### Einstellungen
+- **Gruppen** mit Überschriften (`.settings-group`): Aussehen, Im Training (Vorschlagswerte, Progress-Pfeil), Profil (Name, Körpergewicht, Einheit), Daten & Backup, App. Neue Einstellungen in die passende Gruppe einsortieren.
 - **Aussehen:** Petrol & Orange (Standard), Schwarz & Blau, Weiß & Blau (hell), Oscar & Wyld (Pink auf neutralem Dunkelgrau).
 - **Benutzername:**
   - Wird in neue Trainings und in Backups geschrieben.

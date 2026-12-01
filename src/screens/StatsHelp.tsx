@@ -3,7 +3,7 @@ import { IconBack } from '../components/Icons'
 import { t, type TKey } from '../i18n'
 import { goBack } from '../router'
 
-const SECTIONS = ['load', 'volume', 'e1rm', 'metrics', 'smooth', 'trend', 'freq', 'totals'] as const
+const SECTIONS = ['load', 'volume', 'e1rm', 'metrics', 'smooth', 'trend', 'change', 'freq', 'totals'] as const
 
 /**
  * Tiny markup for the help texts in i18n: blank line = new paragraph,

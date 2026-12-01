@@ -9,6 +9,7 @@ import { mergeBackup, overwriteWithBackup, restoreSnapshot, type ImportResult } 
 import { fmtDate, fmtTime } from '../format'
 import { useSettings } from '../hooks'
 import { t } from '../i18n'
+import { CHANGE_METRICS } from '../model'
 import { goBack } from '../router'
 import { applyTheme, storedTheme, THEMES } from '../theme'
 
@@ -35,8 +36,8 @@ export function Settings() {
         <h1 className="grow">{t('settings.title')}</h1>
       </header>
       <div className="form pad-x">
+        <h2 className="settings-group">{t('settings.group.look')}</h2>
         <div className="field">
-          <span>{t('settings.theme')}</span>
           <div className="theme-picker">
             {THEMES.map((th) => {
               const on = (s.theme ?? storedTheme()) === th.id
@@ -61,6 +62,7 @@ export function Settings() {
           </div>
         </div>
 
+        <h2 className="settings-group">{t('settings.group.training')}</h2>
         <div className="field">
           <span>{t('settings.suggestions')}</span>
           <div className="segmented">
@@ -73,17 +75,19 @@ export function Settings() {
           </div>
         </div>
 
-        <label>
-          <span>{t('settings.bodyweight')}</span>
-          <NumInput className="text" value={s.bodyweight} decimal placeholder="–" onChange={(n) => saveSettings({ bodyweight: n })} />
-          <small className="muted">{t('settings.bodyweightHint')}</small>
-        </label>
-
-        <div className="field row-between">
-          <span>{t('settings.unit')}</span>
-          <strong>kg</strong>
+        <div className="field">
+          <span>{t('settings.change')}</span>
+          <div className="segmented">
+            {CHANGE_METRICS.map((m) => (
+              <button key={m} className={(s.changeMetric ?? 'volume') === m ? 'on' : ''} onClick={() => saveSettings({ changeMetric: m })}>
+                {t(`settings.change.${m}`)}
+              </button>
+            ))}
+          </div>
+          <small className="muted">{t(`settings.changeHint.${s.changeMetric ?? 'volume'}`)}</small>
         </div>
 
+        <h2 className="settings-group">{t('settings.group.profile')}</h2>
         <label>
           <span>{t('settings.username')}</span>
           <input
@@ -101,8 +105,19 @@ export function Settings() {
           <small className="muted">{t('settings.usernameHint')}</small>
         </label>
 
+        <label>
+          <span>{t('settings.bodyweight')}</span>
+          <NumInput className="text" value={s.bodyweight} decimal placeholder="–" onChange={(n) => saveSettings({ bodyweight: n })} />
+          <small className="muted">{t('settings.bodyweightHint')}</small>
+        </label>
+
+        <div className="field row-between">
+          <span>{t('settings.unit')}</span>
+          <strong>kg</strong>
+        </div>
+
+        <h2 className="settings-group">{t('settings.group.data')}</h2>
         <div className="field">
-          <span>{t('settings.backup')}</span>
           <p className="muted small">{t('settings.backupHint')}</p>
           <button
             className="btn primary block"
@@ -224,6 +239,7 @@ export function Settings() {
           <p className="small">{t('settings.dataWarning')}</p>
         </div>
 
+        <h2 className="settings-group">{t('settings.group.app')}</h2>
         <button
           className="btn block"
           onClick={async () => {
